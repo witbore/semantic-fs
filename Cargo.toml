@@ -1,0 +1,11 @@
+[package]
+name = "semantic-fs"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+members = [
+    "semantic-fs-core",
+    "semantic-fs-gui",
+    "semantic-fs-daemon",
+]
