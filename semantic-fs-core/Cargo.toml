@@ -6,3 +6,7 @@ edition = "2024"
 [dependencies]
 walkdir = "2"
 file-id = "0.2.3"
+serde = { version = "1.0.228", features = ["derive"]}
+serde_json = {version = "1.0"}
+chrono = "0.4.42"
+pyo3 = { version = "0.27.1", features = ["auto-initialize"]}
