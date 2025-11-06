@@ -1,4 +1,4 @@
 mod index;
 mod annotating;
-mod search;
+mod store;
 mod embeddings;

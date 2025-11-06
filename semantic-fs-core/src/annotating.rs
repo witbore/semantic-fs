@@ -5,8 +5,8 @@ use std::fs::Metadata;
 use std::time::{SystemTime};
 use chrono::{DateTime, Utc};
 
-#[derive(Serialize, Deserialize)]
-struct AnnotatedFile {
+#[derive(Serialize, Deserialize, Clone)]
+pub struct AnnotatedFile {
     id: String,
     path: String,
     annotation: Value,
