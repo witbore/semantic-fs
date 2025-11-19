@@ -1,9 +1,9 @@
-use serde::{Serialize, Deserialize};
-use serde_json::{json, Value};
 use crate::index::FileIndex;
-use std::fs::Metadata;
-use std::time::{SystemTime};
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::fs::Metadata;
+use std::time::SystemTime;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct AnnotatedFile {
@@ -13,17 +13,17 @@ pub struct AnnotatedFile {
 }
 
 impl AnnotatedFile {
-    fn new(id: String, path: String, annotation: Value) -> AnnotatedFile {
+    pub fn new(id: String, path: String, annotation: Value) -> AnnotatedFile {
         AnnotatedFile {
             id,
             path,
             annotation,
         }
     }
-    
-    fn parse_file_index(file: FileIndex) -> Option<AnnotatedFile>{
+
+    pub fn parse_file_index(file: FileIndex) -> Option<AnnotatedFile> {
         let id = file.id_to_string();
-        let path = String::from(file.path.to_str()?); 
+        let path = String::from(file.path.to_str()?);
         let annotation = metadata_to_annotation(file.metadata);
         Some(AnnotatedFile {
             id,
@@ -31,8 +31,8 @@ impl AnnotatedFile {
             annotation,
         })
     }
-    
-    fn merge_annotations(&mut self, suppliment: Value){
+
+    pub fn merge_annotations(&mut self, suppliment: Value) {
         merge_json(&mut self.annotation, &suppliment)
     }
 }
@@ -58,9 +58,9 @@ pub fn merge_json(target: &mut Value, update: &Value) {
 fn metadata_to_annotation(metadata: Metadata) -> Value {
     let file_type = if metadata.is_dir() {
         "directory"
-    } else if metadata.is_file(){
+    } else if metadata.is_file() {
         "file"
-    } else if metadata.is_symlink(){
+    } else if metadata.is_symlink() {
         "symlink"
     } else {
         "unknown"

@@ -4,6 +4,15 @@ use std::sync::Mutex;
 
 static MODEL_INSTANCE: Mutex<Option<Py<PyAny>>> = Mutex::new(None);
 
+pub fn embed_annotations(annotations: Vec<&str>) -> PyResult<Vec<Vec<f32>>> {
+    Python::attach(|py| {
+        let model = get_model(py)?;
+        let py_texts = PyList::new(py, &annotations)?;
+        let embeddings = model.call_method1(py, "encode", (py_texts,))?;
+        Ok(embeddings.extract(py)?)
+    })
+}
+
 fn get_model(py: Python<'_>) -> PyResult<Py<PyAny>> {
     let mut maybe_model = MODEL_INSTANCE.lock().unwrap();
     if maybe_model.is_none() {
@@ -14,13 +23,3 @@ fn get_model(py: Python<'_>) -> PyResult<Py<PyAny>> {
     }
     Ok(maybe_model.as_ref().unwrap().clone_ref(py))
 }
-
-pub fn embed_annotations(annotations: Vec<&str>) -> PyResult<Vec<Vec<f32>>> {
-    Python::attach(|py| {
-        let model = get_model(py)?;
-        let py_texts = PyList::new(py, &annotations)?;
-        let embeddings = model.call_method1(py, "encode", (py_texts,))?;
-        Ok(embeddings.extract(py)?)
-    })
-}
-

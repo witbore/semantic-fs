@@ -1,4 +1,4 @@
-mod index;
-mod annotating;
-mod store;
-mod embeddings;
+pub mod annotating;
+pub mod embeddings;
+pub mod index;
+pub mod store;
