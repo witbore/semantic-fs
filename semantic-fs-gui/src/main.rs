@@ -5,12 +5,6 @@ use iced::{Element, Fill, Length, Task};
 use semantic_fs_core::index::{FileIndex, IndexError, index_dir};
 use std::path::PathBuf;
 
-#[derive(Debug)]
-enum App {
-    Loading,
-    Loaded(State),
-}
-
 #[derive(Debug, Clone)]
 enum Messages {
     Loaded(Result<Vec<FileIndex>, IndexError>),
@@ -22,10 +16,11 @@ enum Messages {
 }
 
 #[derive(Debug)]
-struct State {
+struct App {
     query: String,
     root: PathBuf,
     files: Vec<FileIndex>,
+    is_loading: bool,
 }
 
 fn default_root() -> PathBuf {
@@ -45,12 +40,13 @@ fn default_root() -> PathBuf {
     }
 }
 
-impl Default for State {
+impl Default for App {
     fn default() -> Self {
         Self {
             query: String::new(),
             root: default_root(),
             files: Vec::new(),
+            is_loading: true,
         }
     }
 }
@@ -58,40 +54,37 @@ impl Default for State {
 impl App {
     fn new() -> (Self, Task<Messages>) {
         (
-            Self::Loading,
+            Self::default(),
             Task::perform(async { index_dir(&default_root()) }, Messages::Loaded),
         )
     }
 
     fn title(&self) -> String {
-        let status = match self {
-            App::Loading => "Preparing",
-            App::Loaded(_) => "Ready",
+        let status = if self.is_loading {
+            "Preparing"
+        } else {
+            "Ready"
         };
         format!("Search: {}", status)
     }
 
     fn update(&mut self, message: Messages) -> Task<Messages> {
-        match self {
-            App::Loading => {
-                match message {
-                    Messages::Loaded(Ok(index)) => {
-                        *self = App::Loaded(State {
-                            files: index,
-                            ..State::default()
-                        })
-                    }
-                    Messages::Loaded(Err(e)) => {
-                        println!("Error: {}", e);
-                        *self = App::Loaded(State::default());
-                    }
-                    _ => {}
+        if self.is_loading {
+            match message {
+                Messages::Loaded(Ok(index)) => {
+                    self.files = index;
+                    self.is_loading = false;
                 }
-                Task::none()
+                Messages::Loaded(Err(e)) => {
+                    println!("Error: {}", e);
+                }
+                _ => {}
             }
-            App::Loaded(state) => match message {
+            Task::none()
+        } else {
+            match message {
                 Messages::InputChanged(value) => {
-                    state.query = value;
+                    self.query = value;
                     Task::none()
                 }
                 Messages::PickFolder => Task::perform(
@@ -100,8 +93,8 @@ impl App {
                 ),
                 Messages::PickedFolder(path) => {
                     if let Some(root) = path {
-                        state.root = root.clone();
-                        *self = App::Loading;
+                        self.root = root.clone();
+                        self.is_loading = true;
                         Task::perform(async move { index_dir(&root.clone()) }, Messages::Loaded)
                     } else {
                         Task::perform(async { index_dir(&default_root()) }, Messages::Loaded)
@@ -110,26 +103,16 @@ impl App {
                 Messages::SubmitInput => {
                     todo!();
                 }
-                Messages::OpenFile(path) => {
+                Messages::OpenFile(_path) => {
                     todo!();
                 }
                 Messages::Loaded(_) => Task::none(),
-            },
+            }
         }
     }
 
     fn view(&self) -> Element<'_, Messages> {
-        let mut def_query = "";
-        let mut def_root = PathBuf::default();
-        let mut file_cards: Vec<FileCard> = Vec::new();
-
-        if let App::Loaded(State { query, root, files }) = self {
-            file_cards = files.iter().cloned().map(FileCard::new).collect();
-            def_query = query;
-            def_root = root.to_path_buf();
-        }
-
-        let text_field = text_input("Enter file name...", def_query)
+        let text_field = text_input("Enter file name...", &self.query)
             .on_input(Messages::InputChanged)
             .padding(10)
             .style(text_input_style);
@@ -145,11 +128,13 @@ impl App {
             .style(button_style);
 
         let top_section = column![
-            text(format!("Selected folder: {}", def_root.display())).size(20),
+            text(format!("Selected folder: {}", self.root.display())).size(20),
             row![text_field, search_button, folder_picker].spacing(10)
         ];
 
         let mut col = Column::new();
+
+        let file_cards: Vec<FileCard> = self.files.iter().cloned().map(FileCard::new).collect();
 
         for card in &file_cards {
             col = col.push(card.view()).spacing(20);
