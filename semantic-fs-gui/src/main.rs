@@ -3,13 +3,15 @@ use crate::theme::{app_container_style, button_style, scrollable_style, text_inp
 use iced::widget::{
     Button, Column, Row, button, column, container, row, scrollable, text, text_input,
 };
-use iced::{Element, Fill, Length, Task};
-use semantic_fs_core::index::{FileIndex, IndexError, index_dir};
+use iced::{Element, Length, Task};
+use semantic_fs_core::index::{FileIndex, index_dir};
 use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 enum Messages {
-    Loaded(Result<Vec<FileIndex>, IndexError>),
+    Loaded(Arc<Mutex<Receiver<FileIndex>>>),
     InputChanged(String),
     PickFolder,
     PickedFolder(Option<std::path::PathBuf>),
@@ -57,7 +59,10 @@ impl App {
     fn new() -> (Self, Task<Messages>) {
         (
             Self::default(),
-            Task::perform(async { index_dir(&default_root()) }, Messages::Loaded),
+            Task::perform(
+                async { Arc::new(Mutex::new(index_dir(&default_root()))) },
+                Messages::Loaded,
+            ),
         )
     }
 
@@ -72,15 +77,13 @@ impl App {
 
     fn update(&mut self, message: Messages) -> Task<Messages> {
         if self.is_loading {
-            match message {
-                Messages::Loaded(Ok(index)) => {
-                    self.files = index;
-                    self.is_loading = false;
+            if let Messages::Loaded(rx) = message
+                && let Ok(rx) = rx.lock()
+            {
+                self.is_loading = false;
+                for entity in &*rx {
+                    self.files.push(entity);
                 }
-                Messages::Loaded(Err(e)) => {
-                    println!("Error: {}", e);
-                }
-                _ => {}
             }
             Task::none()
         } else {
@@ -96,10 +99,17 @@ impl App {
                 Messages::PickedFolder(path) => {
                     if let Some(root) = path {
                         self.root = root.clone();
+                        self.files.clear();
                         self.is_loading = true;
-                        Task::perform(async move { index_dir(&root.clone()) }, Messages::Loaded)
+                        Task::perform(
+                            async move { Arc::new(Mutex::new(index_dir(&root.clone()))) },
+                            Messages::Loaded,
+                        )
                     } else {
-                        Task::perform(async { index_dir(&default_root()) }, Messages::Loaded)
+                        Task::perform(
+                            async move { Arc::new(Mutex::new(index_dir(&default_root()))) },
+                            Messages::Loaded,
+                        )
                     }
                 }
                 Messages::SubmitInput => {
@@ -200,9 +210,10 @@ struct FileCard {
 
 impl FileCard {
     fn new(index: FileIndex) -> Self {
-        let mut card = FileCard::default();
-
-        card.path = index.path.to_string_lossy().into_owned();
+        let mut card = FileCard {
+            path: index.path.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
 
         if let Some(name) = index.path.file_name() {
             card.name = name.to_string_lossy().into_owned();
@@ -214,7 +225,7 @@ impl FileCard {
     }
     fn view(&self) -> Element<'static, Messages> {
         let entries = &self.metadata.entries;
-        let mid = (entries.len() + 1) / 2;
+        let mid = entries.len().div_ceil(2);
         let (left_entries, right_entries) = entries.split_at(mid);
 
         let mut left_col = Column::new().spacing(4);

@@ -1,15 +1,17 @@
 use file_id::FileId;
 use file_id::FileId::{HighRes, Inode, LowRes};
+use jwalk::WalkDir;
 use std::fmt;
 use std::fs::Metadata;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use walkdir::WalkDir;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
 
 #[derive(Debug, Clone)]
 pub enum IndexError {
-    Walkdir(Arc<walkdir::Error>),
+    Walkdir(Arc<jwalk::Error>),
     Io(Arc<io::Error>),
 }
 
@@ -24,8 +26,8 @@ impl fmt::Display for IndexError {
 
 impl std::error::Error for IndexError {}
 
-impl From<walkdir::Error> for IndexError {
-    fn from(e: walkdir::Error) -> Self {
+impl From<jwalk::Error> for IndexError {
+    fn from(e: jwalk::Error) -> Self {
         IndexError::Walkdir(e.into())
     }
 }
@@ -72,27 +74,41 @@ impl FileIndex {
     }
 }
 
-pub fn index_dir(path: &Path) -> Result<Vec<FileIndex>, IndexError> {
-    let mut files = Vec::new();
-    for file in WalkDir::new(path)
-        .follow_links(false)
-        .min_depth(1)
-        .max_depth(3)
-    {
-        let file = match file {
-            Ok(f) => f,
-            Err(_) => continue,
-        };
+pub fn index_dir(path: &Path) -> Receiver<FileIndex> {
+    fn index_walk_dir(tx: Sender<FileIndex>, path: PathBuf) {
+        for file in WalkDir::new(&path)
+            .skip_hidden(true)
+            .follow_links(false)
+            .min_depth(0)
+            .max_depth(3)
+            .into_iter()
+            .filter_map(Result::ok)
+        {
+            let p = file.path();
 
-        if !file.file_type().is_file() {
-            continue;
+            let id = match file_id::get_file_id(&p) {
+                Ok(id) => id,
+                Err(_) => break,
+            };
+
+            let metadata = match file.metadata() {
+                Ok(md) => md,
+                Err(_) => break,
+            };
+
+            if tx
+                .send(FileIndex::new(id, p.to_path_buf(), metadata))
+                .is_err()
+            {
+                break;
+            }
         }
-
-        let path = file.path();
-        let id = file_id::get_file_id(path)?;
-        let metadata = file.metadata()?;
-        files.push(FileIndex::new(id, path.to_path_buf(), metadata));
     }
-    println!("Index: {}", files.len());
-    Ok(files)
+
+    let owned_path = path.to_path_buf();
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        index_walk_dir(tx, owned_path);
+    });
+    rx
 }
