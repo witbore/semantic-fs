@@ -1,6 +1,8 @@
 mod theme;
 use crate::theme::{app_container_style, button_style, scrollable_style, text_input_style};
-use iced::widget::{Button, Column, button, column, container, row, scrollable, text, text_input};
+use iced::widget::{
+    Button, Column, Row, button, column, container, row, scrollable, text, text_input,
+};
 use iced::{Element, Fill, Length, Task};
 use semantic_fs_core::index::{FileIndex, IndexError, index_dir};
 use std::path::PathBuf;
@@ -149,11 +151,51 @@ impl App {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
+struct FileMetadataKV {
+    entries: Vec<(String, String)>,
+}
+
+impl FileMetadataKV {
+    fn from_std(meta: &std::fs::Metadata) -> Self {
+        let mut entries = Vec::new();
+
+        entries.push(("File size".into(), meta.len().to_string()));
+        entries.push(("Readonly".into(), meta.permissions().readonly().to_string()));
+
+        let ftype = meta.file_type();
+        entries.push(("Is file".into(), ftype.is_file().to_string()));
+        entries.push(("Is dir".into(), ftype.is_dir().to_string()));
+        entries.push(("Is symlink".into(), ftype.is_symlink().to_string()));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            entries.push(("UID".into(), meta.uid().to_string()));
+            entries.push(("GID".into(), meta.gid().to_string()));
+            entries.push(("Mode".into(), format!("{:o}", meta.mode())));
+            entries.push(("Inode".into(), meta.ino().to_string()));
+            entries.push(("Modified".into(), meta.mtime().to_string()));
+        }
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            entries.push(("File attributes".into(), meta.file_attributes().to_string()));
+            entries.push(("Created".into(), meta.creation_time().to_string()));
+            entries.push(("Accessed".into(), meta.last_access_time().to_string()));
+            entries.push(("Modified".into(), meta.last_write_time().to_string()));
+        }
+
+        Self { entries }
+    }
+}
+
+#[derive(Debug, Default, Clone)]
 struct FileCard {
     path: String,
     name: String,
-    metadata: String,
+    metadata: FileMetadataKV,
 }
 
 impl FileCard {
@@ -166,19 +208,47 @@ impl FileCard {
             card.name = name.to_string_lossy().into_owned();
         }
 
-        card.metadata = format!("{:?}", index.metadata);
+        card.metadata = FileMetadataKV::from_std(&index.metadata);
 
         card
     }
     fn view(&self) -> Element<'static, Messages> {
+        let entries = &self.metadata.entries;
+        let mid = (entries.len() + 1) / 2;
+        let (left_entries, right_entries) = entries.split_at(mid);
+
+        let mut left_col = Column::new().spacing(4);
+        for (k, v) in left_entries {
+            left_col = left_col.push(
+                Row::new()
+                    .spacing(8)
+                    .push(text(k.clone()).size(16))
+                    .push(text(v.clone()).size(16)),
+            );
+        }
+
+        let mut right_col = Column::new().spacing(4);
+        for (k, v) in right_entries {
+            right_col = right_col.push(
+                Row::new()
+                    .spacing(8)
+                    .push(text(k.clone()).size(16))
+                    .push(text(v.clone()).size(16)),
+            );
+        }
+
+        let table = Row::new()
+            .spacing(40)
+            .push(left_col.width(Length::FillPortion(1)))
+            .push(right_col.width(Length::FillPortion(1)));
+
         Button::new(
-            column![
-                text(self.name.clone()),
-                text(self.path.clone()),
-                text(self.metadata.clone()),
-            ]
-            .width(Fill)
-            .spacing(20),
+            Column::new()
+                .spacing(12)
+                .push(text(self.name.clone()).size(20))
+                .push(text(self.path.clone()).size(16))
+                .push(table)
+                .width(Length::Fill),
         )
         .style(button_style)
         .on_press(Messages::OpenFile(self.path.clone()))
