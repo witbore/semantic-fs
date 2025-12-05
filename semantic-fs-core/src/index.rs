@@ -4,7 +4,7 @@ use jwalk::WalkDir;
 use std::fmt;
 use std::fs::Metadata;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
@@ -42,12 +42,18 @@ impl From<io::Error> for IndexError {
 pub struct FileIndex {
     pub id: FileId,
     pub path: PathBuf,
+    pub name: String,
     pub metadata: Metadata,
 }
 
 impl FileIndex {
-    fn new(id: FileId, path: PathBuf, metadata: Metadata) -> FileIndex {
-        FileIndex { id, path, metadata }
+    fn new(id: FileId, name: String, path: PathBuf, metadata: Metadata) -> FileIndex {
+        FileIndex {
+            id,
+            name,
+            path,
+            metadata,
+        }
     }
 
     pub fn id_to_string(&self) -> String {
@@ -74,19 +80,55 @@ impl FileIndex {
     }
 }
 
-pub fn index_dir(path: &Path) -> Receiver<FileIndex> {
-    fn index_walk_dir(tx: Sender<FileIndex>, path: PathBuf) {
-        for file in WalkDir::new(&path)
-            .skip_hidden(true)
-            .follow_links(false)
-            .min_depth(0)
-            .max_depth(3)
+fn default_path() -> PathBuf {
+    if let Some(path) = std::env::var_os("HOME") {
+        PathBuf::from(path)
+    } else if let Some(path) = std::env::var_os("USERPROFILE") {
+        PathBuf::from(path)
+    } else {
+        #[cfg(target_os = "windows")]
+        {
+            PathBuf::from("C:\\")
+        }
+        #[cfg(target_os = "linux")]
+        {
+            PathBuf::from("/")
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct IndexingSettings {
+    pub path: PathBuf,
+    pub skip_hidden: bool,
+    pub follow_links: bool,
+    pub min_depth: u32,
+    pub max_depth: u32,
+}
+
+impl Default for IndexingSettings {
+    fn default() -> Self {
+        IndexingSettings {
+            path: default_path(),
+            skip_hidden: true,
+            follow_links: false,
+            min_depth: 0,
+            max_depth: 1,
+        }
+    }
+}
+
+pub fn index_dir(settings: IndexingSettings) -> Receiver<FileIndex> {
+    fn _index_walk(tx: Sender<FileIndex>, settings: IndexingSettings) {
+        for file in WalkDir::new(&settings.path)
+            .skip_hidden(settings.skip_hidden)
+            .follow_links(settings.follow_links)
+            .min_depth(settings.min_depth as usize)
+            .max_depth(settings.max_depth as usize)
             .into_iter()
             .filter_map(Result::ok)
         {
-            let p = file.path();
-
-            let id = match file_id::get_file_id(&p) {
+            let id = match file_id::get_file_id(file.path) {
                 Ok(id) => id,
                 Err(_) => break,
             };
@@ -97,7 +139,12 @@ pub fn index_dir(path: &Path) -> Receiver<FileIndex> {
             };
 
             if tx
-                .send(FileIndex::new(id, p.to_path_buf(), metadata))
+                .send(FileIndex::new(
+                    id,
+                    file.file_name().to_string_lossy().into_owned(),
+                    file.path(),
+                    metadata,
+                ))
                 .is_err()
             {
                 break;
@@ -105,10 +152,9 @@ pub fn index_dir(path: &Path) -> Receiver<FileIndex> {
         }
     }
 
-    let owned_path = path.to_path_buf();
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        index_walk_dir(tx, owned_path);
+        _index_walk(tx, settings);
     });
     rx
 }
