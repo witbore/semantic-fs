@@ -1,3 +1,4 @@
+use crate::utils::default_path;
 use file_id::FileId;
 use file_id::FileId::{HighRes, Inode, LowRes};
 use jwalk::WalkDir;
@@ -80,23 +81,6 @@ impl FileIndex {
     }
 }
 
-fn default_path() -> PathBuf {
-    if let Some(path) = std::env::var_os("HOME") {
-        PathBuf::from(path)
-    } else if let Some(path) = std::env::var_os("USERPROFILE") {
-        PathBuf::from(path)
-    } else {
-        #[cfg(target_os = "windows")]
-        {
-            PathBuf::from("C:\\")
-        }
-        #[cfg(target_os = "linux")]
-        {
-            PathBuf::from("/")
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct IndexingSettings {
     pub path: PathBuf,
@@ -128,7 +112,7 @@ pub fn index_dir(settings: IndexingSettings) -> Receiver<FileIndex> {
             .into_iter()
             .filter_map(Result::ok)
         {
-            let id = match file_id::get_file_id(file.path) {
+            let id = match file_id::get_file_id(file.path()) {
                 Ok(id) => id,
                 Err(_) => break,
             };

@@ -4,3 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+semantic-fs-core = { path = "../semantic-fs-core" }
+dirs = "6.0.0"
+serde = "1.0.228"
+toml = "0.9.8"
+serde_json = "1.0.145"
+hnsw_rs = "0.3.3"

@@ -5,11 +5,11 @@ use serde_json::{Value, json};
 use std::fs::Metadata;
 use std::time::SystemTime;
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Debug, Deserialize, Clone)]
 pub struct AnnotatedFile {
-    id: String,
-    path: String,
-    annotation: Value,
+    pub id: String,
+    pub path: String,
+    pub annotation: Value,
 }
 
 impl AnnotatedFile {

@@ -1,6 +1,6 @@
+use crate::annotating::AnnotatedFile;
 use hnsw_rs::prelude::*;
 use std::collections::HashMap;
-use crate::annotating::AnnotatedFile;
 
 #[derive(Clone)]
 pub struct HnswConfig {
@@ -8,7 +8,7 @@ pub struct HnswConfig {
     pub max_nb_connection: usize,
     pub max_layer: usize,
     pub ef_construction: usize,
-    pub distance_fn: DistCosine, 
+    pub distance_fn: DistCosine,
 }
 
 impl Default for HnswConfig {
@@ -37,8 +37,8 @@ impl HnswConfig {
 
 pub struct EmbeddingIndex<'a> {
     pub hnsw: Hnsw<'a, f32, DistCosine>,
-    pub id_map: HashMap<u8, AnnotatedFile>,
-    next_id: u8,
+    pub id_map: HashMap<usize, AnnotatedFile>,
+    next_id: usize,
 }
 
 impl<'a> EmbeddingIndex<'a> {
@@ -55,17 +55,17 @@ impl<'a> EmbeddingIndex<'a> {
 
     pub fn add(&mut self, embedding: Vec<f32>, file: AnnotatedFile) {
         let external_id = self.next_id;
-        self.hnsw.insert((&embedding, external_id as usize));
+        self.hnsw.insert((&embedding, external_id));
         self.id_map.insert(external_id, file);
         self.next_id += 1;
     }
 
     pub fn query(&self, embedding: &[f32], k: usize, ef: usize) -> Vec<&AnnotatedFile> {
-            let neighbors = self.hnsw.search(embedding, k, ef);
-            neighbors
-                .iter()
-                .filter_map(|n| self.id_map.get(&n.p_id.0))
-                .clone()
-                .collect()
+        let neighbors = self.hnsw.search(embedding, k, ef);
+        neighbors
+            .iter()
+            .filter_map(|n| self.id_map.get(&n.p_id.0.into()))
+            .clone()
+            .collect()
     }
 }
